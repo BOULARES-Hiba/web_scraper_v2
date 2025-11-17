@@ -1,33 +1,61 @@
 import streamlit as st
-import sqlite3
 import pandas as pd
-from pathlib import Path
+from supabase import create_client
+from dotenv import load_dotenv
+import os
 
-# Database path
-DB_PATH = Path("database/jobs.db")
+load_dotenv()
 
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+# create the client
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # data loading functions
 # the decorator below tells Streamlit to cache (memorize) the result of this function
-@st.cache_data(ttl=3600) 
+@st.cache_data(ttl=3600)
 def load_all_jobs():
-    conn = sqlite3.connect(DB_PATH)
-    query = "SELECT * FROM jobs ORDER BY scraped_at DESC"
-    df = pd.read_sql_query(query, conn)
-    conn.close()
-    return df
+    res = (
+        supabase
+        .table("jobs")
+        .select("*")
+        .order("scraped_at", desc=True)
+        .execute()
+    )
+    return pd.DataFrame(res.data)
 
 # retrieve basic statistics about the jobs dataset
 @st.cache_data(ttl=3600)
 def get_statistics():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    
     stats = {}
-    stats['total_jobs'] = cursor.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
-    stats['sources'] = cursor.execute("SELECT COUNT(DISTINCT source) FROM jobs").fetchone()[0]
-    stats['companies'] = cursor.execute("SELECT COUNT(DISTINCT company) FROM jobs").fetchone()[0]
-    stats['locations'] = cursor.execute("SELECT COUNT(DISTINCT location) FROM jobs").fetchone()[0]
-    
-    conn.close()
+
+    stats["total_jobs"] = (
+        supabase.table("jobs")
+        .select("id", count="exact")
+        .execute()
+        .count
+    )
+
+    stats["sources"] = (
+        supabase.table("jobs")
+        .select("source", count="exact", head=True)
+        .execute()
+        .count
+    )
+
+    stats["companies"] = (
+        supabase.table("jobs")
+        .select("company", count="exact", head=True)
+        .execute()
+        .count
+    )
+
+    stats["locations"] = (
+        supabase.table("jobs")
+        .select("location", count="exact", head=True)
+        .execute()
+        .count
+    )
+
     return stats
